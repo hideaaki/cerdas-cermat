@@ -15,10 +15,9 @@ public final class Sfx {
 		Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(e, pitch, volume));
 	}
 
-	private static void play(Holder<SoundEvent> e, float pitch, float volume) {
-		Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(e, pitch, volume));
+		private static void play(Holder<SoundEvent> e, float pitch, float volume) {
+		play(e.value(), pitch, volume);
 	}
-
 	/** Detak tiap detik; makin cepat dan tinggi di 3 detik terakhir. */
 	public static void tick(int secondsLeft) {
 		if (secondsLeft > 3) {
