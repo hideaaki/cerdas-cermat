@@ -1,0 +1,160 @@
+package com.example.cerdascermat.net;
+
+import com.example.cerdascermat.CerdasCermatMod;
+import com.example.cerdascermat.quiz.QuizSession;
+import io.netty.buffer.ByteBuf;
+import java.util.List;
+import java.util.UUID;
+import net.minecraft.core.UUIDUtil;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+
+/** Semua paket mod. C2S = client ke server, S2C = server ke client. */
+public final class QuizPayloads {
+	private QuizPayloads() {}
+
+	// ---------- data bersama ----------
+
+	/** Satu baris pemain online beserta peran dan skornya. */
+	public record PlayerEntry(UUID id, String name, int score, boolean participant) {
+		public static final StreamCodec<ByteBuf, PlayerEntry> CODEC = StreamCodec.composite(
+				UUIDUtil.STREAM_CODEC, PlayerEntry::id,
+				ByteBufCodecs.stringUtf8(64), PlayerEntry::name,
+				ByteBufCodecs.VAR_INT, PlayerEntry::score,
+				ByteBufCodecs.BOOL, PlayerEntry::participant,
+				PlayerEntry::new);
+	}
+
+	/** Jawaban satu peserta (hanya dikirim ke host). Kosong = belum menjawab. */
+	public record AnswerEntry(UUID player, String answer, boolean judged) {
+		public static final StreamCodec<ByteBuf, AnswerEntry> CODEC = StreamCodec.composite(
+				UUIDUtil.STREAM_CODEC, AnswerEntry::player,
+				ByteBufCodecs.stringUtf8(QuizSession.MAX_ANSWER_LEN), AnswerEntry::answer,
+				ByteBufCodecs.BOOL, AnswerEntry::judged,
+				AnswerEntry::new);
+	}
+
+	// ---------- client -> server ----------
+
+	public record SyncRequestC2S() implements CustomPacketPayload {
+		public static final Type<SyncRequestC2S> TYPE = new Type<>(CerdasCermatMod.id("sync_request"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, SyncRequestC2S> CODEC =
+				StreamCodec.unit(new SyncRequestC2S());
+
+		@Override
+		public Type<SyncRequestC2S> type() { return TYPE; }
+	}
+
+	public record SetHostC2S(UUID target) implements CustomPacketPayload {
+		public static final Type<SetHostC2S> TYPE = new Type<>(CerdasCermatMod.id("set_host"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, SetHostC2S> CODEC =
+				StreamCodec.composite(UUIDUtil.STREAM_CODEC, SetHostC2S::target, SetHostC2S::new);
+
+		@Override
+		public Type<SetHostC2S> type() { return TYPE; }
+	}
+
+	public record ToggleParticipantC2S(UUID target) implements CustomPacketPayload {
+		public static final Type<ToggleParticipantC2S> TYPE = new Type<>(CerdasCermatMod.id("toggle_participant"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, ToggleParticipantC2S> CODEC =
+				StreamCodec.composite(UUIDUtil.STREAM_CODEC, ToggleParticipantC2S::target, ToggleParticipantC2S::new);
+
+		@Override
+		public Type<ToggleParticipantC2S> type() { return TYPE; }
+	}
+
+	/** Host memulai pertanyaan baru dengan batas waktu (detik). */
+	public record StartQuestionC2S(String question, int seconds) implements CustomPacketPayload {
+		public static final Type<StartQuestionC2S> TYPE = new Type<>(CerdasCermatMod.id("start_question"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, StartQuestionC2S> CODEC = StreamCodec.composite(
+				ByteBufCodecs.stringUtf8(QuizSession.MAX_QUESTION_LEN), StartQuestionC2S::question,
+				ByteBufCodecs.VAR_INT, StartQuestionC2S::seconds,
+				StartQuestionC2S::new);
+
+		@Override
+		public Type<StartQuestionC2S> type() { return TYPE; }
+	}
+
+	public record SubmitAnswerC2S(String answer) implements CustomPacketPayload {
+		public static final Type<SubmitAnswerC2S> TYPE = new Type<>(CerdasCermatMod.id("submit_answer"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, SubmitAnswerC2S> CODEC = StreamCodec.composite(
+				ByteBufCodecs.stringUtf8(QuizSession.MAX_ANSWER_LEN), SubmitAnswerC2S::answer,
+				SubmitAnswerC2S::new);
+
+		@Override
+		public Type<SubmitAnswerC2S> type() { return TYPE; }
+	}
+
+	public record EndQuestionC2S() implements CustomPacketPayload {
+		public static final Type<EndQuestionC2S> TYPE = new Type<>(CerdasCermatMod.id("end_question"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, EndQuestionC2S> CODEC =
+				StreamCodec.unit(new EndQuestionC2S());
+
+		@Override
+		public Type<EndQuestionC2S> type() { return TYPE; }
+	}
+
+	public record JudgeC2S(UUID target, boolean correct) implements CustomPacketPayload {
+		public static final Type<JudgeC2S> TYPE = new Type<>(CerdasCermatMod.id("judge"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, JudgeC2S> CODEC = StreamCodec.composite(
+				UUIDUtil.STREAM_CODEC, JudgeC2S::target,
+				ByteBufCodecs.BOOL, JudgeC2S::correct,
+				JudgeC2S::new);
+
+		@Override
+		public Type<JudgeC2S> type() { return TYPE; }
+	}
+
+	public record NextRoundC2S() implements CustomPacketPayload {
+		public static final Type<NextRoundC2S> TYPE = new Type<>(CerdasCermatMod.id("next_round"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, NextRoundC2S> CODEC =
+				StreamCodec.unit(new NextRoundC2S());
+
+		@Override
+		public Type<NextRoundC2S> type() { return TYPE; }
+	}
+
+	// ---------- server -> client ----------
+
+	/** Salinan status sesi untuk semua client. host == QuizSession.NONE artinya belum ada host. */
+	public record SessionSyncS2C(UUID host, int phase, String question, int remainingTicks, int totalTicks,
+			List<PlayerEntry> players) implements CustomPacketPayload {
+		public static final Type<SessionSyncS2C> TYPE = new Type<>(CerdasCermatMod.id("session_sync"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, SessionSyncS2C> CODEC = StreamCodec.composite(
+				UUIDUtil.STREAM_CODEC, SessionSyncS2C::host,
+				ByteBufCodecs.VAR_INT, SessionSyncS2C::phase,
+				ByteBufCodecs.stringUtf8(QuizSession.MAX_QUESTION_LEN), SessionSyncS2C::question,
+				ByteBufCodecs.VAR_INT, SessionSyncS2C::remainingTicks,
+				ByteBufCodecs.VAR_INT, SessionSyncS2C::totalTicks,
+				PlayerEntry.CODEC.apply(ByteBufCodecs.list()), SessionSyncS2C::players,
+				SessionSyncS2C::new);
+
+		@Override
+		public Type<SessionSyncS2C> type() { return TYPE; }
+	}
+
+	/** Daftar jawaban semua peserta, hanya untuk host. */
+	public record HostAnswersS2C(List<AnswerEntry> answers) implements CustomPacketPayload {
+		public static final Type<HostAnswersS2C> TYPE = new Type<>(CerdasCermatMod.id("host_answers"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, HostAnswersS2C> CODEC = StreamCodec.composite(
+				AnswerEntry.CODEC.apply(ByteBufCodecs.list()), HostAnswersS2C::answers,
+				HostAnswersS2C::new);
+
+		@Override
+		public Type<HostAnswersS2C> type() { return TYPE; }
+	}
+
+	/** Hasil penilaian host untuk satu peserta; memicu efek konfeti / tomat di client. */
+	public record VerdictS2C(UUID player, boolean correct) implements CustomPacketPayload {
+		public static final Type<VerdictS2C> TYPE = new Type<>(CerdasCermatMod.id("verdict"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, VerdictS2C> CODEC = StreamCodec.composite(
+				UUIDUtil.STREAM_CODEC, VerdictS2C::player,
+				ByteBufCodecs.BOOL, VerdictS2C::correct,
+				VerdictS2C::new);
+
+		@Override
+		public Type<VerdictS2C> type() { return TYPE; }
+	}
+}
