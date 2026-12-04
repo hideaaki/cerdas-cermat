@@ -21,7 +21,9 @@ public class CerdasCermatMod implements ModInitializer {
 
 	@Override
 	public void onInitialize() {
+		ModSounds.init();
 		ModNetworking.init();
+
 		// Integrated server (singleplayer/LAN) dipakai ulang antar dunia, jadi reset tiap server start.
 		ServerLifecycleEvents.SERVER_STARTING.register(server -> SESSION.reset());
 		LOGGER.info("Cerdas Cermat dimuat");

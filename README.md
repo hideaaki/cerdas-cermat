@@ -3,30 +3,27 @@
 Mod kuis cerdas cermat multiplayer. Semua lewat menu (bukan chat).
 
 ## Membangun
-1. Pasang JDK 21.
-2. Buat Gradle wrapper sekali saja: `gradle wrapper --gradle-version 9.5.1`
-   (atau salin `gradle/`, `gradlew`, `gradlew.bat` dari template di https://fabricmc.net/develop)
-3. `./gradlew build`  -> jar ada di `build/libs/`
-4. Tes: `./gradlew runServer` dan `./gradlew runClient` (jalankan 2 client untuk tes multiplayer)
+- **Online (tanpa install):** upload isi folder ini ke repo GitHub. Tab Actions -> "Build mod" -> unduh artifact `cerdascermat-jar`
+  (pakai jar yang TIDAK berakhiran `-sources`).
+- **Di komputer:** JDK 21 + Gradle 9.5.1, lalu `gradle build`. Jar ada di `build/libs/`.
 
-Mod harus terpasang di **server dan semua pemain** (Fabric API juga).
+Mod dan Fabric API harus terpasang di **server dan semua pemain**.
 
 ## Cara pakai
-- **F7** membuka menu. Tombolnya bisa diganti di Options > Controls > Key Binds > Cerdas Cermat.
-- **Menu Pengaturan:** pilih satu pemain jadi Host, lalu tandai pemain lain sebagai Peserta.
-  Kalau belum ada host, siapa saja boleh menunjuk host pertama; setelah itu hanya host yang mengatur.
-- **Panel Host:** ketik pertanyaan, isi waktu (detik), tekan *Mulai Pertanyaan*.
-  Peserta otomatis dibukakan layar jawaban dengan countdown.
-- Host melihat jawaban masuk secara langsung. Saat waktu habis (atau host menekan *Akhiri Sekarang*),
-  host menilai tiap peserta dengan *Benar* / *Salah*.
-- **Benar:** konfeti + suara. **Salah:** pemain itu dilempari tomat.
-- *Ronde Berikutnya* kembali ke persiapan; skor tersimpan selama host dan peserta masih online.
+- **F7** membuka menu (bisa diganti di Options > Controls > Key Binds > Cerdas Cermat).
+- **Menunjuk host:** OP server menunjuk host lewat menu F7. Kalau tidak ada OP yang online (misalnya LAN),
+  siapa saja boleh menunjuk host pertama. Host bisa menyerahkan perannya ke pemain lain saat persiapan.
+- **Peserta:** host (atau OP) menandai pemain sebagai peserta di menu F7.
+- **Panel Host:** ketik pertanyaan, isi waktu (detik), *Mulai Pertanyaan*. Peserta otomatis dibukakan layar jawaban.
+- **Menjawab:** ketik jawaban lalu tekan **Enter** atau tombol *Kirim Jawaban*. Jawaban bisa dikirim ulang sebelum waktu habis.
+- **Papan skor di atas layar:** sejak pertanyaan pertama dimulai, strip papan skor muncul di tengah-atas layar semua
+  peserta dan host: kepala tiap pemain, nama, dan skor, urut dari tertinggi (tiga teratas berbingkai emas, perak,
+  perunggu; namamu berwarna hijau). Tetap tampil antar ronde, dan hilang saat kuis diakhiri atau host keluar.
+- **Penilaian:** host menilai tiap peserta dengan *Benar* / *Salah* (daftar peserta berhalaman bila banyak).
+  Benar = konfeti + suara. Salah = pemain itu dilempari tomat.
+- **Ronde Berikutnya** kembali ke persiapan. **Akhiri Kuis** (host atau OP) membuka papan skor dengan peringkat;
+  host bisa memilih **Kuis Baru** (skor direset, peserta tetap).
 
 ## Struktur
-- `src/main`   : QuizSession (logika, tanpa kelas Minecraft), paket, jaringan server
-- `src/client` : keybinding, layar (screen/), efek (fx/)
-
-## Belum punya .jar?
-Zip ini berisi source code. File .jar baru ada setelah di-build.
-- **Tanpa install apa pun:** upload semua isi folder ini ke repo GitHub, lalu buka tab Actions -> "Build mod" -> unduh artifact `cerdascermat-jar`. Pakai jar yang TIDAK berakhiran `-sources`.
-- **Di komputer sendiri:** ikuti bagian "Membangun" di atas.
+- `src/main`   : QuizSession (logika, tanpa kelas Minecraft), paket, jaringan server, ModSounds
+- `src/client` : keybinding, layar (screen/), papan skor (hud/), efek (fx/), suara (assets/cerdascermat)

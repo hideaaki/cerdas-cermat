@@ -15,7 +15,6 @@ import net.minecraft.network.chat.Component;
 
 /** Layar F7: pilih host dan peserta dari pemain yang online. */
 public class ManageScreen extends QuizScreen {
-	private static final int TOP = 62;
 	private static final int ROW = 24;
 	private int page;
 
@@ -23,8 +22,12 @@ public class ManageScreen extends QuizScreen {
 		super("Cerdas Cermat - Pengaturan");
 	}
 
+	private int top() {
+		return 62 + dy();
+	}
+
 	private int pageSize() {
-		return Math.max(1, (height - TOP - 44) / ROW);
+		return Math.max(1, (height - top() - 44) / ROW);
 	}
 
 	@Override
@@ -42,7 +45,7 @@ public class ManageScreen extends QuizScreen {
 
 		for (int i = 0; i < size && page * size + i < ps.size(); i++) {
 			PlayerEntry e = ps.get(page * size + i);
-			int y = TOP + i * ROW;
+			int y = top() + i * ROW;
 			boolean isHost = ClientQuizState.isHost(e.id());
 
 			Button hostBtn = Button.builder(Component.literal(isHost ? "Host" : "Jadikan Host"),
@@ -82,14 +85,15 @@ public class ManageScreen extends QuizScreen {
 	@Override
 	protected void drawContent(GuiGraphics g, int mouseX, int mouseY) {
 		int cx = width / 2;
-		g.drawCenteredString(font, "Cerdas Cermat - Pengaturan (F7)", cx, 10, WHITE);
+		int oy = dy();
+		g.drawCenteredString(font, "Cerdas Cermat - Pengaturan (F7)", cx, 10 + oy, WHITE);
 
 		String host = ClientQuizState.hasHost() ? ClientQuizState.nameOf(ClientQuizState.host()) : "(belum ada)";
 		long parts = ClientQuizState.players().stream().filter(PlayerEntry::participant).count();
 		g.drawCenteredString(font, "Host: " + host + "   Peserta: " + parts + "   Fase: " + ClientQuizState.phaseLabel(),
-				cx, 26, GOLD);
-		g.drawCenteredString(font, "Kalau belum ada host, siapa saja boleh menunjuk host. Setelah itu hanya host yang mengatur.",
-				cx, 40, GRAY);
+				cx, 26 + oy, GOLD);
+		g.drawCenteredString(font, "Host ditunjuk oleh OP server (atau siapa saja bila tidak ada OP online). Setelah itu host yang mengatur.",
+				cx, 40 + oy, GRAY);
 
 		List<PlayerEntry> ps = ClientQuizState.players();
 		int size = pageSize();
@@ -97,7 +101,7 @@ public class ManageScreen extends QuizScreen {
 			PlayerEntry e = ps.get(page * size + i);
 			int color = ClientQuizState.isHost(e.id()) ? GOLD : e.participant() ? GREEN : WHITE;
 			String label = e.name() + (e.participant() ? "  (skor " + e.score() + ")" : "");
-			g.drawString(font, font.plainSubstrByWidth(label, 175), cx - 205, TOP + i * ROW + 6, color);
+			g.drawString(font, font.plainSubstrByWidth(label, 175), cx - 205, top() + i * ROW + 6, color);
 		}
 	}
 }

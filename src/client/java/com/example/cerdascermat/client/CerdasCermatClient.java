@@ -2,6 +2,9 @@ package com.example.cerdascermat.client;
 
 import com.example.cerdascermat.CerdasCermatMod;
 import com.example.cerdascermat.client.fx.Effects;
+import com.example.cerdascermat.client.hud.ScoreStrip;
+import com.example.cerdascermat.client.screen.AnswerScreen;
+import com.example.cerdascermat.client.screen.QuizScreen;
 import com.example.cerdascermat.net.QuizPayloads.HostAnswersS2C;
 import com.example.cerdascermat.net.QuizPayloads.SessionSyncS2C;
 import com.example.cerdascermat.net.QuizPayloads.VerdictS2C;
@@ -13,6 +16,10 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import org.lwjgl.glfw.GLFW;
@@ -50,6 +57,25 @@ public class CerdasCermatClient implements ClientModInitializer {
 			ScreenRouter.ensureOpen(mc);
 			Effects.verdict(payload.correct(), payload.player().equals(me), ClientQuizState.nameOf(payload.player()));
 		});
+
+		// Tombol Enter mengirim jawaban di layar peserta.
+		ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
+			if (screen instanceof AnswerScreen answerScreen) {
+				ScreenKeyboardEvents.afterKeyPress(screen).register((s, keyEvent) -> {
+					int key = keyEvent.key();
+					if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) answerScreen.submit();
+				});
+			}
+		});
+
+		// Papan skor berkepala pemain di atas layar selama kuis berlangsung.
+		// Saat layar kuis terbuka, layar itu menggambar papan skornya sendiri (supaya tidak menimpa isinya).
+		HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT, CerdasCermatMod.id("score_strip"),
+				(graphics, deltaTracker) -> {
+					Minecraft mc = Minecraft.getInstance();
+					if (mc.screen instanceof QuizScreen) return;
+					ScoreStrip.render(graphics, mc.font, graphics.guiWidth());
+				});
 
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> ClientQuizState.clear());
 	}

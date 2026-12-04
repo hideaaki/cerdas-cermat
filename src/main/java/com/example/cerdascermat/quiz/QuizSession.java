@@ -14,7 +14,7 @@ import java.util.UUID;
  * Status kuis di server. Sengaja TIDAK meng-import kelas Minecraft supaya mudah dites.
  * Server adalah satu-satunya sumber kebenaran; client hanya menerima salinan.
  *
- * Alur fase: IDLE -> LOBBY -> QUESTION -> JUDGING -> LOBBY -> ...
+ * Alur fase: IDLE -> LOBBY -> QUESTION -> JUDGING -> LOBBY -> ... -> FINISHED -> (kuis baru) LOBBY
  */
 public final class QuizSession {
 	public static final UUID NONE = new UUID(0L, 0L);
@@ -23,7 +23,14 @@ public final class QuizSession {
 	public static final int MIN_SECONDS = 1;
 	public static final int MAX_SECONDS = 600;
 
-	public enum Phase { IDLE, LOBBY, QUESTION, JUDGING }
+	public enum Phase { IDLE, LOBBY, QUESTION, JUDGING, FINISHED }
+
+	/**
+	 * Siapa yang memanggil aksi.
+	 * @param admin          OP server (izin gamemaster ke atas)
+	 * @param noAdminOnline  tidak ada OP yang online, dipakai supaya LAN / server tanpa OP tetap bisa mulai
+	 */
+	public record Caller(UUID id, boolean admin, boolean noAdminOnline) {}
 
 	private UUID host;
 	private final Set<UUID> participants = new LinkedHashSet<>();
@@ -34,6 +41,8 @@ public final class QuizSession {
 	private String question = "";
 	private int totalTicks;
 	private long endTick;
+	/** Jumlah pertanyaan yang sudah dimulai di kuis ini; 0 = kuis belum dimulai. */
+	private int round;
 
 	public void reset() {
 		host = null;
@@ -45,6 +54,7 @@ public final class QuizSession {
 		question = "";
 		totalTicks = 0;
 		endTick = 0;
+		round = 0;
 	}
 
 	public boolean isHost(UUID actor) {
@@ -52,28 +62,33 @@ public final class QuizSession {
 	}
 
 	/**
-	 * Siapa yang boleh mengatur peran. Sementara: kalau belum ada host, siapa saja boleh
-	 * menunjuk host pertama; setelah ada host, hanya host yang boleh.
-	 * TODO: izinkan juga OP server, setelah API permission 1.21.11 diverifikasi.
+	 * Siapa yang boleh menunjuk host.
+	 * - OP selalu boleh.
+	 * - Host boleh menyerahkan perannya.
+	 * - Kalau belum ada host dan tidak ada OP online, siapa saja boleh menunjuk host pertama.
 	 */
-	public boolean canManage(UUID actor) {
-		return host == null || host.equals(actor);
+	public boolean canManageRoles(Caller c) {
+		return c.admin() || isHost(c.id()) || (host == null && c.noAdminOnline());
+	}
+
+	private boolean hostOrAdmin(Caller c) {
+		return c.admin() || isHost(c.id());
 	}
 
 	private boolean lobbyLike() {
 		return phase == Phase.IDLE || phase == Phase.LOBBY;
 	}
 
-	public boolean setHost(UUID actor, UUID target) {
-		if (!canManage(actor) || !lobbyLike()) return false;
+	public boolean setHost(Caller c, UUID target) {
+		if (!canManageRoles(c) || !lobbyLike()) return false;
 		host = target;
 		if (participants.remove(target)) scores.remove(target);
 		phase = Phase.LOBBY;
 		return true;
 	}
 
-	public boolean toggleParticipant(UUID actor, UUID target) {
-		if (!canManage(actor) || host == null || target.equals(host) || phase != Phase.LOBBY) return false;
+	public boolean toggleParticipant(Caller c, UUID target) {
+		if (!hostOrAdmin(c) || host == null || target.equals(host) || phase != Phase.LOBBY) return false;
 		if (participants.remove(target)) {
 			scores.remove(target);
 		} else {
@@ -94,6 +109,7 @@ public final class QuizSession {
 		endTick = (long) nowTick + totalTicks;
 		answers.clear();
 		judged.clear();
+		round++;
 		phase = Phase.QUESTION;
 		return true;
 	}
@@ -102,6 +118,7 @@ public final class QuizSession {
 	public boolean submitAnswer(UUID actor, String text) {
 		if (phase != Phase.QUESTION || !participants.contains(actor)) return false;
 		String a = text == null ? "" : text.strip();
+		if (a.isEmpty()) return false;
 		if (a.length() > MAX_ANSWER_LEN) a = a.substring(0, MAX_ANSWER_LEN);
 		answers.put(actor, a);
 		return true;
@@ -139,6 +156,25 @@ public final class QuizSession {
 		return true;
 	}
 
+	/** Akhiri seluruh kuis dan tampilkan papan skor. Host atau OP, dari fase mana pun yang aktif. */
+	public boolean endQuiz(Caller c) {
+		if (!hostOrAdmin(c) || phase == Phase.IDLE || phase == Phase.FINISHED) return false;
+		phase = Phase.FINISHED;
+		question = "";
+		answers.clear();
+		judged.clear();
+		return true;
+	}
+
+	/** Mulai kuis baru dengan peserta yang sama; semua skor kembali ke 0. */
+	public boolean newQuiz(Caller c) {
+		if (!hostOrAdmin(c) || phase != Phase.FINISHED) return false;
+		for (UUID id : participants) scores.put(id, 0);
+		round = 0;
+		phase = Phase.LOBBY;
+		return true;
+	}
+
 	/** @return true kalau status berubah dan perlu di-broadcast. */
 	public boolean playerLeft(UUID id) {
 		boolean changed = participants.remove(id);
@@ -149,6 +185,7 @@ public final class QuizSession {
 			host = null;
 			phase = Phase.IDLE;
 			question = "";
+			round = 0;
 			answers.clear();
 			judged.clear();
 			changed = true;
@@ -165,6 +202,7 @@ public final class QuizSession {
 	public Phase phase() { return phase; }
 	public String question() { return question; }
 	public int totalTicks() { return totalTicks; }
+	public int round() { return round; }
 	public int score(UUID id) { return scores.getOrDefault(id, 0); }
 	public String answerOf(UUID id) { return answers.getOrDefault(id, ""); }
 	public boolean isJudged(UUID id) { return judged.contains(id); }

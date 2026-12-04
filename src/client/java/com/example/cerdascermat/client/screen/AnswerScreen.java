@@ -33,23 +33,25 @@ public class AnswerScreen extends QuizScreen {
 	@Override
 	protected void build() {
 		int cx = width / 2;
+		int oy = dy();
 
-		box = new EditBox(font, cx - 150, 130, 300, 20, Component.literal("Jawaban"));
+		box = new EditBox(font, cx - 150, 130 + oy, 300, 20, Component.literal("Jawaban"));
 		box.setMaxLength(QuizSession.MAX_ANSWER_LEN);
 		box.setHint(Component.literal("Ketik jawabanmu di sini..."));
 		box.setValue(lastSent);
 		addRenderableWidget(box);
 		setInitialFocus(box);
 
-		sendBtn = Button.builder(Component.literal("Kirim Jawaban"), b -> send())
-				.bounds(cx - 75, 156, 150, 20).build();
+		sendBtn = Button.builder(Component.literal("Kirim Jawaban"), b -> submit())
+				.bounds(cx - 75, 156 + oy, 150, 20).build();
 		addRenderableWidget(sendBtn);
 
 		addRenderableWidget(Button.builder(Component.literal("Tutup"), b -> onClose())
 				.bounds(cx - 50, height - 28, 100, 20).build());
 	}
 
-	private void send() {
+	/** Kirim jawaban; dipanggil tombol Kirim maupun tombol Enter. */
+	public void submit() {
 		if (ClientQuizState.phase() != Phase.QUESTION) return;
 		String s = box.getValue().strip();
 		if (s.isEmpty()) return;
@@ -68,13 +70,14 @@ public class AnswerScreen extends QuizScreen {
 	@Override
 	protected void drawContent(GuiGraphics g, int mouseX, int mouseY) {
 		int cx = width / 2;
+		int oy = dy();
 		Phase ph = ClientQuizState.phase();
 
 		if (ph == Phase.QUESTION || ph == Phase.JUDGING) {
-			g.drawCenteredString(font, "Pertanyaan:", cx, 64, GRAY);
-			drawWrapped(g, ClientQuizState.question(), cx - 180, 76, 360, GOLD);
+			g.drawCenteredString(font, "Pertanyaan:", cx, 64 + oy, GRAY);
+			drawWrapped(g, ClientQuizState.question(), cx - 180, 76 + oy, 360, GOLD);
 		} else {
-			g.drawCenteredString(font, "Menunggu pertanyaan berikutnya...", cx, 76, GRAY);
+			g.drawCenteredString(font, "Menunggu pertanyaan berikutnya...", cx, 76 + oy, GRAY);
 		}
 
 		String status;
@@ -89,9 +92,9 @@ public class AnswerScreen extends QuizScreen {
 			status = "";
 			color = GRAY;
 		}
-		if (!status.isEmpty()) g.drawCenteredString(font, font.plainSubstrByWidth(status, 380), cx, 186, color);
+		if (!status.isEmpty()) g.drawCenteredString(font, font.plainSubstrByWidth(status, 380), cx, 186 + oy, color);
 
 		var me = ScreenRouter.me(minecraft);
-		g.drawCenteredString(font, "Skor kamu: " + ClientQuizState.scoreOf(me), cx, 200, WHITE);
+		g.drawCenteredString(font, "Skor kamu: " + ClientQuizState.scoreOf(me), cx, 200 + oy, WHITE);
 	}
 }

@@ -3,6 +3,7 @@ package com.example.cerdascermat.client.screen;
 import com.example.cerdascermat.client.ClientQuizState;
 import com.example.cerdascermat.client.fx.Effects;
 import com.example.cerdascermat.client.fx.Sfx;
+import com.example.cerdascermat.client.hud.ScoreStrip;
 import com.example.cerdascermat.quiz.QuizSession.Phase;
 import java.util.List;
 import java.util.Random;
@@ -36,6 +37,11 @@ public abstract class QuizScreen extends Screen {
 
 	/** Gambar teks / info tambahan di atas widget. */
 	protected abstract void drawContent(GuiGraphics g, int mouseX, int mouseY);
+
+	/** Geser ke bawah untuk isi layar yang menempel di atas, supaya tidak menimpa papan skor. */
+	protected int dy() {
+		return ScoreStrip.visible() ? ScoreStrip.HEIGHT : 0;
+	}
 
 	protected boolean rebuildOnChange() { return true; }
 	protected boolean showsCountdown() { return false; }
@@ -87,6 +93,7 @@ public abstract class QuizScreen extends Screen {
 		super.render(g, mouseX, mouseY, partialTick);
 		drawContent(g, mouseX, mouseY);
 		if (counting) drawCountdown(g, rem);
+		ScoreStrip.render(g, font, width);
 		g.pose().popMatrix();
 
 		Effects.render(g, width, height, font);
@@ -107,13 +114,14 @@ public abstract class QuizScreen extends Screen {
 			g.fill(0, 0, width, height, (a << 24) | 0xFF0000);
 		}
 
+		int oy = dy();
 		int barW = width - 40;
 		int filled = (int) (barW * Math.min(1.0, remMs / (double) totalMs));
-		g.fill(20, 8, 20 + barW, 14, 0x80000000);
-		g.fill(20, 8, 20 + filled, 14, color);
+		g.fill(20, 8 + oy, 20 + barW, 14 + oy, 0x80000000);
+		g.fill(20, 8 + oy, 20 + filled, 14 + oy, color);
 
 		g.pose().pushMatrix();
-		g.pose().translate(width / 2f, 34f);
+		g.pose().translate(width / 2f, 34f + oy);
 		g.pose().scale(5f * pulse, 5f * pulse);
 		g.drawCenteredString(font, String.valueOf(shown), 0, -4, color);
 		g.pose().popMatrix();

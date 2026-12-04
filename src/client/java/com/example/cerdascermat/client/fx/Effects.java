@@ -60,6 +60,14 @@ public final class Effects {
 		}
 	}
 
+	/** Perayaan akhir kuis (papan skor). */
+	public static void celebrate() {
+		long now = System.currentTimeMillis();
+		confetti(now);
+		banner("KUIS SELESAI!", 0xFFD93D, "", now);
+		Sfx.correct();
+	}
+
 	private static void banner(String text, int color, String sub, long now) {
 		bannerText = text;
 		bannerColor = color;

@@ -116,20 +116,54 @@ public final class QuizPayloads {
 		public Type<NextRoundC2S> type() { return TYPE; }
 	}
 
+	/** Host / OP mengakhiri seluruh kuis dan menampilkan papan skor. */
+	public record EndQuizC2S() implements CustomPacketPayload {
+		public static final Type<EndQuizC2S> TYPE = new Type<>(CerdasCermatMod.id("end_quiz"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, EndQuizC2S> CODEC =
+				StreamCodec.unit(new EndQuizC2S());
+
+		@Override
+		public Type<EndQuizC2S> type() { return TYPE; }
+	}
+
+	/** Mulai kuis baru (skor direset) setelah papan skor. */
+	public record NewQuizC2S() implements CustomPacketPayload {
+		public static final Type<NewQuizC2S> TYPE = new Type<>(CerdasCermatMod.id("new_quiz"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, NewQuizC2S> CODEC =
+				StreamCodec.unit(new NewQuizC2S());
+
+		@Override
+		public Type<NewQuizC2S> type() { return TYPE; }
+	}
+
 	// ---------- server -> client ----------
 
-	/** Salinan status sesi untuk semua client. host == QuizSession.NONE artinya belum ada host. */
-	public record SessionSyncS2C(UUID host, int phase, String question, int remainingTicks, int totalTicks,
+	/** Sisa waktu pertanyaan dan total waktunya, dalam tick server. */
+	public record Timing(int remainingTicks, int totalTicks) {
+		public static final StreamCodec<ByteBuf, Timing> CODEC = StreamCodec.composite(
+				ByteBufCodecs.VAR_INT, Timing::remainingTicks,
+				ByteBufCodecs.VAR_INT, Timing::totalTicks,
+				Timing::new);
+	}
+
+	/**
+	 * Salinan status sesi untuk semua client. host == QuizSession.NONE artinya belum ada host.
+	 * round = jumlah pertanyaan yang sudah dimulai (0 = kuis belum dimulai).
+	 */
+	public record SessionSyncS2C(UUID host, int phase, int round, String question, Timing timing,
 			List<PlayerEntry> players) implements CustomPacketPayload {
 		public static final Type<SessionSyncS2C> TYPE = new Type<>(CerdasCermatMod.id("session_sync"));
 		public static final StreamCodec<RegistryFriendlyByteBuf, SessionSyncS2C> CODEC = StreamCodec.composite(
 				UUIDUtil.STREAM_CODEC, SessionSyncS2C::host,
 				ByteBufCodecs.VAR_INT, SessionSyncS2C::phase,
+				ByteBufCodecs.VAR_INT, SessionSyncS2C::round,
 				ByteBufCodecs.stringUtf8(QuizSession.MAX_QUESTION_LEN), SessionSyncS2C::question,
-				ByteBufCodecs.VAR_INT, SessionSyncS2C::remainingTicks,
-				ByteBufCodecs.VAR_INT, SessionSyncS2C::totalTicks,
+				Timing.CODEC, SessionSyncS2C::timing,
 				PlayerEntry.CODEC.apply(ByteBufCodecs.list()), SessionSyncS2C::players,
 				SessionSyncS2C::new);
+
+		public int remainingTicks() { return timing.remainingTicks(); }
+		public int totalTicks() { return timing.totalTicks(); }
 
 		@Override
 		public Type<SessionSyncS2C> type() { return TYPE; }

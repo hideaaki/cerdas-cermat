@@ -21,6 +21,7 @@ public final class ClientQuizState {
 	private static UUID host = QuizSession.NONE;
 	private static Phase phase = Phase.IDLE;
 	private static String question = "";
+	private static int round;
 	private static int totalTicks;
 	private static long endMillis;
 	private static List<PlayerEntry> players = List.of();
@@ -35,6 +36,7 @@ public final class ClientQuizState {
 
 		boolean changed = !host.equals(p.host())
 				|| prev != next
+				|| round != p.round()
 				|| !question.equals(p.question())
 				|| totalTicks != p.totalTicks()
 				|| !players.equals(p.players());
@@ -42,6 +44,7 @@ public final class ClientQuizState {
 		host = p.host();
 		phase = next;
 		question = p.question();
+		round = p.round();
 		totalTicks = p.totalTicks();
 		players = List.copyOf(p.players());
 		endMillis = System.currentTimeMillis() + p.remainingTicks() * 50L;
@@ -64,6 +67,7 @@ public final class ClientQuizState {
 		host = QuizSession.NONE;
 		phase = Phase.IDLE;
 		question = "";
+		round = 0;
 		totalTicks = 0;
 		endMillis = 0;
 		players = List.of();
@@ -82,12 +86,22 @@ public final class ClientQuizState {
 	public static Phase phase() { return phase; }
 	public static String question() { return question; }
 	public static int totalTicks() { return totalTicks; }
+	public static int round() { return round; }
 	public static List<PlayerEntry> players() { return players; }
 	public static List<AnswerEntry> answers() { return answers; }
 	public static int version() { return version; }
 
 	public static List<PlayerEntry> participantEntries() {
 		return players.stream().filter(PlayerEntry::participant).toList();
+	}
+
+	/** Peserta diurutkan dari skor tertinggi; skor sama diurutkan menurut nama. */
+	public static List<PlayerEntry> ranking() {
+		java.util.ArrayList<PlayerEntry> list = new java.util.ArrayList<>(participantEntries());
+		list.sort((a, b) -> a.score() != b.score()
+				? Integer.compare(b.score(), a.score())
+				: a.name().compareToIgnoreCase(b.name()));
+		return list;
 	}
 
 	public static int scoreOf(UUID id) {
@@ -115,6 +129,7 @@ public final class ClientQuizState {
 			case LOBBY -> "Persiapan";
 			case QUESTION -> "Pertanyaan berjalan";
 			case JUDGING -> "Penilaian";
+			case FINISHED -> "Kuis selesai";
 		};
 	}
 }

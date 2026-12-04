@@ -4,8 +4,10 @@ import static com.example.cerdascermat.CerdasCermatMod.SESSION;
 
 import com.example.cerdascermat.net.QuizPayloads.AnswerEntry;
 import com.example.cerdascermat.net.QuizPayloads.EndQuestionC2S;
+import com.example.cerdascermat.net.QuizPayloads.EndQuizC2S;
 import com.example.cerdascermat.net.QuizPayloads.HostAnswersS2C;
 import com.example.cerdascermat.net.QuizPayloads.JudgeC2S;
+import com.example.cerdascermat.net.QuizPayloads.NewQuizC2S;
 import com.example.cerdascermat.net.QuizPayloads.NextRoundC2S;
 import com.example.cerdascermat.net.QuizPayloads.PlayerEntry;
 import com.example.cerdascermat.net.QuizPayloads.SessionSyncS2C;
@@ -13,8 +15,10 @@ import com.example.cerdascermat.net.QuizPayloads.SetHostC2S;
 import com.example.cerdascermat.net.QuizPayloads.StartQuestionC2S;
 import com.example.cerdascermat.net.QuizPayloads.SubmitAnswerC2S;
 import com.example.cerdascermat.net.QuizPayloads.SyncRequestC2S;
+import com.example.cerdascermat.net.QuizPayloads.Timing;
 import com.example.cerdascermat.net.QuizPayloads.ToggleParticipantC2S;
 import com.example.cerdascermat.net.QuizPayloads.VerdictS2C;
+import com.example.cerdascermat.quiz.QuizSession.Caller;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -24,8 +28,10 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.permissions.Permissions;
 
 public final class ModNetworking {
 	private ModNetworking() {}
@@ -40,22 +46,32 @@ public final class ModNetworking {
 		PayloadTypeRegistry.playC2S().register(EndQuestionC2S.TYPE, EndQuestionC2S.CODEC);
 		PayloadTypeRegistry.playC2S().register(JudgeC2S.TYPE, JudgeC2S.CODEC);
 		PayloadTypeRegistry.playC2S().register(NextRoundC2S.TYPE, NextRoundC2S.CODEC);
+		PayloadTypeRegistry.playC2S().register(EndQuizC2S.TYPE, EndQuizC2S.CODEC);
+		PayloadTypeRegistry.playC2S().register(NewQuizC2S.TYPE, NewQuizC2S.CODEC);
 		PayloadTypeRegistry.playS2C().register(SessionSyncS2C.TYPE, SessionSyncS2C.CODEC);
 		PayloadTypeRegistry.playS2C().register(HostAnswersS2C.TYPE, HostAnswersS2C.CODEC);
 		PayloadTypeRegistry.playS2C().register(VerdictS2C.TYPE, VerdictS2C.CODEC);
 
 		// Handler server. Semua input client dianggap tidak dipercaya: selalu divalidasi di QuizSession.
 		ServerPlayNetworking.registerGlobalReceiver(SyncRequestC2S.TYPE,
-				(payload, ctx) -> sendTo(ctx.server(), ctx.player(), null));
+				(payload, ctx) -> sendTo(ctx.server(), ctx.player()));
 
 		ServerPlayNetworking.registerGlobalReceiver(SetHostC2S.TYPE, (payload, ctx) -> {
 			if (!isOnline(ctx.server(), payload.target())) return;
-			if (SESSION.setHost(ctx.player().getUUID(), payload.target())) broadcast(ctx.server(), null);
+			Caller caller = caller(ctx.server(), ctx.player());
+			if (SESSION.setHost(caller, payload.target())) {
+				broadcast(ctx.server(), null);
+			} else if (!SESSION.canManageRoles(caller)) {
+				ctx.player().sendSystemMessage(
+						Component.literal("[Cerdas Cermat] Hanya OP server atau host yang boleh mengatur host."));
+			}
 		});
 
 		ServerPlayNetworking.registerGlobalReceiver(ToggleParticipantC2S.TYPE, (payload, ctx) -> {
 			if (!isOnline(ctx.server(), payload.target())) return;
-			if (SESSION.toggleParticipant(ctx.player().getUUID(), payload.target())) broadcast(ctx.server(), null);
+			if (SESSION.toggleParticipant(caller(ctx.server(), ctx.player()), payload.target())) {
+				broadcast(ctx.server(), null);
+			}
 		});
 
 		ServerPlayNetworking.registerGlobalReceiver(StartQuestionC2S.TYPE, (payload, ctx) -> {
@@ -66,7 +82,9 @@ public final class ModNetworking {
 		});
 
 		ServerPlayNetworking.registerGlobalReceiver(SubmitAnswerC2S.TYPE, (payload, ctx) -> {
-			if (SESSION.submitAnswer(ctx.player().getUUID(), payload.answer())) sendHostAnswers(ctx.server());
+			if (SESSION.submitAnswer(ctx.player().getUUID(), payload.answer())) {
+				sendHostAnswers(ctx.server());
+			}
 		});
 
 		ServerPlayNetworking.registerGlobalReceiver(EndQuestionC2S.TYPE, (payload, ctx) -> {
@@ -84,6 +102,14 @@ public final class ModNetworking {
 			if (SESSION.nextRound(ctx.player().getUUID())) broadcast(ctx.server(), null);
 		});
 
+		ServerPlayNetworking.registerGlobalReceiver(EndQuizC2S.TYPE, (payload, ctx) -> {
+			if (SESSION.endQuiz(caller(ctx.server(), ctx.player()))) broadcast(ctx.server(), null);
+		});
+
+		ServerPlayNetworking.registerGlobalReceiver(NewQuizC2S.TYPE, (payload, ctx) -> {
+			if (SESSION.newQuiz(caller(ctx.server(), ctx.player()))) broadcast(ctx.server(), null);
+		});
+
 		// Waktu habis ditentukan server, bukan client.
 		ServerTickEvents.END_SERVER_TICK.register(server -> {
 			if (SESSION.tick(server.getTickCount())) broadcast(server, null);
@@ -96,6 +122,26 @@ public final class ModNetworking {
 			broadcast(server, id); // daftar pemain berubah, jadi selalu broadcast
 		});
 	}
+
+	// ---------- hak akses ----------
+
+	/** OP server (izin gamemaster ke atas). API izin berubah di 1.21.11. */
+	private static boolean isAdmin(ServerPlayer player) {
+		return player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER);
+	}
+
+	private static boolean noAdminOnline(MinecraftServer server) {
+		for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+			if (isAdmin(p)) return false;
+		}
+		return true;
+	}
+
+	private static Caller caller(MinecraftServer server, ServerPlayer player) {
+		return new Caller(player.getUUID(), isAdmin(player), noAdminOnline(server));
+	}
+
+	// ---------- pengiriman status ----------
 
 	private static boolean isOnline(MinecraftServer server, UUID id) {
 		return server.getPlayerList().getPlayer(id) != null;
@@ -116,9 +162,9 @@ public final class ModNetworking {
 		return new SessionSyncS2C(
 				SESSION.host(),
 				SESSION.phase().ordinal(),
+				SESSION.round(),
 				SESSION.question(),
-				SESSION.remainingTicks(server.getTickCount()),
-				SESSION.totalTicks(),
+				new Timing(SESSION.remainingTicks(server.getTickCount()), SESSION.totalTicks()),
 				roster(server, exclude));
 	}
 
@@ -131,8 +177,8 @@ public final class ModNetworking {
 	}
 
 	/** Kirim status ke satu pemain (plus daftar jawaban kalau dia host). */
-	private static void sendTo(MinecraftServer server, ServerPlayer player, UUID exclude) {
-		ServerPlayNetworking.send(player, snapshot(server, exclude));
+	private static void sendTo(MinecraftServer server, ServerPlayer player) {
+		ServerPlayNetworking.send(player, snapshot(server, null));
 		if (SESSION.isHost(player.getUUID())) ServerPlayNetworking.send(player, hostAnswers());
 	}
 
@@ -147,8 +193,7 @@ public final class ModNetworking {
 	}
 
 	private static void sendHostAnswers(MinecraftServer server) {
-		UUID host = SESSION.host();
-		ServerPlayer p = server.getPlayerList().getPlayer(host);
+		ServerPlayer p = server.getPlayerList().getPlayer(SESSION.host());
 		if (p != null) ServerPlayNetworking.send(p, hostAnswers());
 	}
 
